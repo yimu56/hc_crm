@@ -9,4 +9,4 @@ export interface PaymentPlan extends BaseModel { contractId: number; periodNo: n
 export interface PaymentRecord extends BaseModel { planId: number; contractId?: number; amount: number; paidAt: string; transactionNo?: string; remark?: string }
 export interface Follow extends BaseModel { bizType: string; bizId: number; followType: string; followTime: string; content: string; nextPlan?: string }
 export interface OptionModel { id?: number; configType: string; configKey: string; configValue: string; extra?: string; sortOrder?: number }
-export interface UserModel { id: number; username: string; nickname: string }
+export interface UserModel { id: number; username?: string; nickname: string }

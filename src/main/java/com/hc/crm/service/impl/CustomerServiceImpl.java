@@ -20,7 +20,7 @@ import java.util.*;
 public class CustomerServiceImpl implements CustomerService {
     private final CustomerMapper customerMapper; private final ContactMapper contactMapper; private final CustomerCollaboratorMapper collaboratorMapper;
     private final LeadMapper leadMapper; private final OpportunityMapper opportunityMapper; private final ContractMapper contractMapper;
-    private final PaymentRecordMapper paymentMapper; private final FollowMapper followMapper;
+    private final PaymentRecordMapper paymentMapper; private final FollowMapper followMapper; private final InvoiceTitleMapper titleMapper;
     @Override public IPage<Customer> page(long current, long size, String keyword, String level, Long ownerId) {
         LambdaQueryWrapper<Customer> query = Wrappers.<Customer>lambdaQuery().like(keyword != null && !keyword.isBlank(), Customer::getCompanyName, keyword)
                 .eq(level != null && !level.isBlank(), Customer::getLevel, level).eq(ownerId != null, Customer::getOwnerId, ownerId).orderByDesc(Customer::getCreatedAt);
@@ -28,12 +28,24 @@ public class CustomerServiceImpl implements CustomerService {
     }
     @Override public Customer get(Long id) { Customer value = require(id); DataScopes.verifyOwner(value.getOwnerId()); return value; }
     @Override public Customer create(Customer customer) {
+        if (AuthContext.current() != null) {
+            if (customer.getOwnerId() == null) customer.setOwnerId(AuthContext.userId());
+            else DataScopes.verifyOwner(customer.getOwnerId());
+        }
         if (customerMapper.selectCount(Wrappers.<Customer>lambdaQuery().eq(Customer::getCompanyName, customer.getCompanyName())) > 0) throw new BizException("已存在同名客户");
-        customer.setId(null); if (customer.getOwnerId() == null && AuthContext.current() != null) customer.setOwnerId(AuthContext.userId()); customerMapper.insert(customer); return customer;
+        customer.setId(null); customerMapper.insert(customer); return customer;
     }
     @Override public Customer update(Long id, Customer input) { get(id); input.setId(id); customerMapper.updateById(input); return require(id); }
     @Override @Transactional public void delete(Long id) {
-        get(id); if (opportunityMapper.selectCount(Wrappers.<Opportunity>lambdaQuery().eq(Opportunity::getCustomerId, id)) > 0) throw new BizException("客户存在商机，不能删除"); customerMapper.deleteById(id);
+        get(id);
+        if (opportunityMapper.selectCount(Wrappers.<Opportunity>lambdaQuery().eq(Opportunity::getCustomerId, id)) > 0) throw new BizException("客户存在商机，不能删除");
+        if (contractMapper.selectCount(Wrappers.<Contract>lambdaQuery().eq(Contract::getCustomerId, id)) > 0) throw new BizException("客户存在合同，不能删除");
+        if (leadMapper.selectCount(Wrappers.<Lead>lambdaQuery().eq(Lead::getConvertedCustomerId, id)) > 0) throw new BizException("客户存在关联线索，不能删除");
+        contactMapper.delete(Wrappers.<Contact>lambdaQuery().eq(Contact::getCustomerId, id));
+        collaboratorMapper.delete(Wrappers.<CustomerCollaborator>lambdaQuery().eq(CustomerCollaborator::getCustomerId, id));
+        titleMapper.delete(Wrappers.<InvoiceTitle>lambdaQuery().eq(InvoiceTitle::getCustomerId, id));
+        followMapper.delete(Wrappers.<Follow>lambdaQuery().eq(Follow::getBizType, "CUSTOMER").eq(Follow::getBizId, id));
+        customerMapper.deleteById(id);
     }
     @Override public Contact saveContact(Contact contact) {
         get(contact.getCustomerId()); if (contact.getId() == null) contactMapper.insert(contact); else contactMapper.updateById(contact); return contact;

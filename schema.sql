@@ -50,6 +50,9 @@ CREATE TABLE IF NOT EXISTS crm_lead (
   intention_level VARCHAR(32), follow_status VARCHAR(32) NOT NULL DEFAULT 'NEW', owner_id BIGINT,
   converted_customer_id BIGINT, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, deleted TINYINT NOT NULL DEFAULT 0,
+  active_company_name VARCHAR(200) GENERATED ALWAYS AS (CASE WHEN deleted = 0 THEN TRIM(company_name) ELSE NULL END) VIRTUAL,
+  active_phone VARCHAR(40) GENERATED ALWAYS AS (CASE WHEN deleted = 0 AND phone IS NOT NULL AND TRIM(phone) <> '' THEN TRIM(phone) ELSE NULL END) VIRTUAL,
+  UNIQUE KEY uk_lead_active_company (tenant_id, active_company_name), UNIQUE KEY uk_lead_active_phone (tenant_id, active_phone),
   KEY idx_lead_owner (owner_id), KEY idx_lead_company (company_name), KEY idx_lead_phone (phone), KEY idx_lead_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='销售线索';
 CREATE TABLE IF NOT EXISTS crm_customer (

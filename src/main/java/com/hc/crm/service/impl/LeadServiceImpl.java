@@ -47,18 +47,36 @@ public class LeadServiceImpl implements LeadService {
         Lead lead = require(id); DataScopes.verifyOwner(lead.getOwnerId()); return lead;
     }
     @Override public Lead create(Lead lead) {
+        if (AuthContext.current() != null) {
+            if (lead.getOwnerId() == null) lead.setOwnerId(AuthContext.userId());
+            else DataScopes.verifyOwner(lead.getOwnerId());
+        }
+        normalize(lead);
         if (hasLeadDuplicate(lead.getCompanyName(), lead.getPhone(), null)) throw new BizException("已存在相同公司名或电话的线索");
         lead.setId(null); lead.setConvertedCustomerId(null); lead.setFollowStatus("NEW");
-        if (lead.getOwnerId() == null && AuthContext.current() != null) lead.setOwnerId(AuthContext.userId());
-        leadMapper.insert(lead); return lead;
+        try {
+            leadMapper.insert(lead); return lead;
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            throw new BizException("已存在相同公司名或电话的线索");
+        }
     }
     @Override public Lead update(Long id, Lead input) {
         Lead old = get(id);
         if ("CONVERTED".equals(old.getFollowStatus())) throw new BizException("已转化线索不能编辑");
+        normalize(input);
         if (hasLeadDuplicate(input.getCompanyName(), input.getPhone(), id)) throw new BizException("已存在相同公司名或电话的线索");
-        input.setId(id); input.setConvertedCustomerId(null); leadMapper.updateById(input); return require(id);
+        input.setId(id); input.setConvertedCustomerId(null);
+        try {
+            leadMapper.updateById(input); return require(id);
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            throw new BizException("已存在相同公司名或电话的线索");
+        }
     }
-    @Override public void delete(Long id) { Lead lead = get(id); if ("CONVERTED".equals(lead.getFollowStatus())) throw new BizException("已转化线索不能删除"); leadMapper.deleteById(id); }
+    @Override @Transactional public void delete(Long id) {
+        Lead lead = get(id); if ("CONVERTED".equals(lead.getFollowStatus())) throw new BizException("已转化线索不能删除");
+        followMapper.delete(Wrappers.<Follow>lambdaQuery().eq(Follow::getBizType, "LEAD").eq(Follow::getBizId, id));
+        leadMapper.deleteById(id);
+    }
 
     @Override public Map<String, Object> duplicates(String companyName, String phone, Long excludeId) {
         LambdaQueryWrapper<Lead> leadQuery = Wrappers.lambdaQuery();
@@ -205,5 +223,9 @@ public class LeadServiceImpl implements LeadService {
     }
     private String csvRow(String... values) { return Arrays.stream(values).map(v -> '"' + Objects.toString(v, "").replace("\"", "\"\"") + '"').collect(Collectors.joining(",")); }
     private Lead require(Long id) { Lead lead = leadMapper.selectById(id); if (lead == null) throw new BizException("线索不存在"); return lead; }
+    private void normalize(Lead lead) {
+        if (lead.getCompanyName() != null) lead.setCompanyName(lead.getCompanyName().trim());
+        if (lead.getPhone() != null) { String phone = lead.getPhone().trim(); lead.setPhone(phone.isEmpty() ? null : phone); }
+    }
     private boolean isBlank(String value) { return value == null || value.isBlank(); }
 }

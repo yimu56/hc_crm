@@ -30,13 +30,19 @@ public class OpportunityServiceImpl implements OpportunityService {
     }
     @Override public Opportunity get(Long id) { Opportunity value = require(id); DataScopes.verifyOwner(value.getOwnerId()); return value; }
     @Override @Transactional public Opportunity create(Opportunity value) {
-        if (customerMapper.selectById(value.getCustomerId()) == null) throw new BizException("关联客户不存在");
-        value.setId(null); value.setStatus("OPEN"); if (value.getOwnerId() == null && AuthContext.current() != null) value.setOwnerId(AuthContext.userId());
+        Customer customer = customerMapper.selectById(value.getCustomerId());
+        if (customer == null) throw new BizException("关联客户不存在");
+        DataScopes.verifyOwner(customer.getOwnerId());
+        value.setId(null); value.setStatus("OPEN");
+        if (AuthContext.current() != null) {
+            if (value.getOwnerId() == null) value.setOwnerId(AuthContext.userId());
+            else DataScopes.verifyOwner(value.getOwnerId());
+        }
         SysConfig stage = stage(value.getStageCode()); int base = probability(stage); value.setWinRate(value.getWinRate() == null || value.getWinRate() == 0 ? base : value.getWinRate());
         opportunityMapper.insert(value); value.setForecastRate(calculateForecast(value, base, 0)); opportunityMapper.updateById(value);
         history(value, null, value.getStageCode(), "创建商机"); return value;
     }
-    @Override public Opportunity update(Long id, Opportunity input) { Opportunity old = get(id); input.setId(id); input.setStageCode(old.getStageCode()); input.setStatus(null); input.setWonAt(null); opportunityMapper.updateById(input); return require(id); }
+    @Override public Opportunity update(Long id, Opportunity input) { Opportunity old = get(id); input.setId(id); input.setStageCode(old.getStageCode()); input.setWinRate(old.getWinRate()); input.setForecastRate(old.getForecastRate()); input.setStatus(null); input.setWonAt(null); opportunityMapper.updateById(input); return require(id); }
     @Override public void delete(Long id) { Opportunity value = get(id); if (!"OPEN".equals(value.getStatus())) throw new BizException("已赢单或输单的商机不能删除"); opportunityMapper.deleteById(id); }
     @Override @Transactional public Opportunity changeStage(Long id, String stageCode, String remark) {
         Opportunity value = get(id); SysConfig stage = stage(stageCode); String old = value.getStageCode();
