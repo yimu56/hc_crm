@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.hc.crm.repository.DashboardMapper">
+  <!-- 汇总日、周、月、年任意时间范围内的 L2C 指标。 -->
+  <select id="summary" resultType="map">
+    SELECT
+      (SELECT COUNT(*) FROM crm_lead l WHERE l.deleted=0 AND l.created_at &gt;= #{start} AND l.created_at &lt; #{end} <if test="ownerId != null">AND l.owner_id=#{ownerId}</if>) lead_count,
+      (SELECT COUNT(*) FROM crm_opportunity o WHERE o.deleted=0 AND o.created_at &gt;= #{start} AND o.created_at &lt; #{end} <if test="ownerId != null">AND o.owner_id=#{ownerId}</if>) opportunity_count,
+      (SELECT COALESCE(SUM(o.amount),0) FROM crm_opportunity o WHERE o.deleted=0 AND o.created_at &gt;= #{start} AND o.created_at &lt; #{end} <if test="ownerId != null">AND o.owner_id=#{ownerId}</if>) opportunity_amount,
+      (SELECT COUNT(*) FROM crm_opportunity o WHERE o.deleted=0 AND o.status='WON' AND o.won_at &gt;= #{start} AND o.won_at &lt; #{end} <if test="ownerId != null">AND o.owner_id=#{ownerId}</if>) won_count,
+      (SELECT COALESCE(SUM(o.amount),0) FROM crm_opportunity o WHERE o.deleted=0 AND o.status='WON' AND o.won_at &gt;= #{start} AND o.won_at &lt; #{end} <if test="ownerId != null">AND o.owner_id=#{ownerId}</if>) won_amount,
+      (SELECT COALESCE(SUM(p.amount),0) FROM crm_payment_record p JOIN crm_contract c ON c.id=p.contract_id AND c.deleted=0 WHERE p.deleted=0 AND p.paid_at &gt;= #{start} AND p.paid_at &lt; #{end} <if test="ownerId != null">AND c.owner_id=#{ownerId}</if>) received_amount
+  </select>
+  <!-- 当前各销售阶段的商机数量与金额。 -->
+  <select id="funnel" resultType="map">
+    SELECT stage_code, COUNT(*) opportunity_count, COALESCE(SUM(amount),0) opportunity_amount
+    FROM crm_opportunity WHERE deleted=0 <if test="ownerId != null">AND owner_id=#{ownerId}</if>
+    GROUP BY stage_code
+  </select>
+</mapper>
