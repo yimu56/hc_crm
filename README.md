@@ -119,6 +119,19 @@ npm run build
 
 ## Linux 部署
 
+### 一键安装（推荐）
+
+项目根目录提供 `install.sh`，支持交互式一键部署：本机装 MySQL 或复用已有实例、自动建库建表、部署 jar 与前端、配置 nginx 与 systemd 开机自启、自定义企业名称。
+
+```bash
+sudo ./install.sh                      # 全交互
+sudo ./install.sh --company="某科技有限公司" --db-pass=业务账号密码 --non-interactive   # 参数化
+```
+
+脚本目录需自带预编译产物 `hc-crm.jar` 与 `frontend/dist`。脚本幂等可重复执行；本机安装 MySQL 时会自动生成随机 root 密码并保存到 `mysql_root_password.txt`（权限 600）。
+
+### 手动部署
+
 Ubuntu/Debian 前置组件安装命令：
 
 ```bash

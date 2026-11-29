@@ -50,7 +50,7 @@ HC CRM 是一套**面向公司内部使用、私有化部署**的客户关系管
 | 跟进 | `FollowController` | 线索/客户内嵌 | 通用跟进（LEAD/CUSTOMER/OPPORTUNITY） |
 | 系统管理 | `SystemController` | **无前端页面**（仅 API） | 用户、角色、菜单、元数据配置 |
 | Webhook | `WebhookController` | **无前端页面**（仅 API） | 订阅管理与投递日志 |
-| AI Skills | `AiController` | 线索页「智能查重」 | 自然语言建线索、查重、跟进摘要、客户摘要 |
+| AI Skills | `AiController` | 线索页「智能查重」 | 自然语言建线索、建跟进、查重、跟进摘要、客户摘要 |
 | MCP Server | `McpController` | — | Streamable HTTP 协议，5 个工具 |
 | 健康检查 | `HealthController` | — | 数据库/Redis 探活 |
 
@@ -79,7 +79,7 @@ flowchart TB
     WH[Webhook Service 异步投递]
   end
   subgraph Data[数据层]
-    DB[(MySQL 8.0 30 张表)]
+    DB[(MySQL 8.0/8.4 30 张表)]
     R[(Redis JWT 会话)]
   end
   B -->|HTTP /api| N --> I --> C --> S --> M --> DB
@@ -97,7 +97,7 @@ flowchart TB
 - **多租户隔离**：所有表预留 `tenant_id` 且默认填 1，但查询未按租户过滤（`MybatisConfig` 仅自动填 `tenant_id=1`），当前版本不启用租户隔离。
 - **修改密码接口**：`AuthController` 仅有 login/me/logout；`SystemController` 更新用户时会把 `password` 置 `null`。**代码中未发现修改密码的 API**，需人工通过数据库更新 BCrypt 哈希或另行开发。
 - **用户删除 / 角色删除 / 菜单删除接口**：仅有新增与关联分配。
-- **组织/团队数据范围**：数据范围仅 `ALL` 与 `SELF` 两种，无「部门/团队」粒度。
+- **部门实体 / 矩阵汇报**：数据范围已支持 `ALL` / `SELF` / `TEAM`（`TEAM` 基于 `sys_user.parent_id` 上级-下属链），但无独立「部门」实体、无矩阵汇报。
 - **审批转交、会签、或签、加签**：审批为单审批人串行节点。
 - **系统管理、Webhook、产品、审批流配置的前端页面**：仅提供 API。
 - **Docker 部署**：项目不使用 Docker。
@@ -112,7 +112,7 @@ flowchart TB
 |---|---|---|
 | JDK | **17**（`start.sh` 强校验主版本必须为 17） | `pom.xml` `<release>17</release>`；`start.sh` 校验 `JAVA_VERSION != 17` 即退出 |
 | Maven | 3.8+（构建期） | `pom.xml` |
-| MySQL | **8.0+**（推荐 8.0.x；本文目标库 `192.168.31.118:3306` 实测 8.0.12） | `mysql-connector-j 8.3.0`；`schema.sql` 使用 utf8mb4、`ON UPDATE CURRENT_TIMESTAMP` |
+| MySQL | **8.0 或 8.4 LTS**（`install.sh` 本机安装走发行版默认 8.4 LTS；本文远程目标库 `192.168.31.118:3306` 实测 8.0.12） | `mysql-connector-j 8.3.0`；`schema.sql` 使用 utf8mb4、`ON UPDATE CURRENT_TIMESTAMP` |
 | Redis | 7.x（`spring-boot-starter-data-redis`） | `application.yml` |
 | nginx | 任意稳定版（用于静态托管 + 反代） | `nginx.conf` |
 | Node.js | **20.19.0**（前端构建期） | `README.md` |
@@ -168,6 +168,30 @@ MCP 复用 nginx 80 端口的 `/mcp` 路径（`nginx.conf` 中 `location = /mcp`
 # 第三章：从零部署
 
 > 以下步骤以「应用目录 `/opt/hc-crm`」为约定（`README.md`、`start.sh` 约定）。实际某次部署中观察到目录为 `/home/linux/hc-crm`，二者流程完全一致，只需替换路径。
+
+## 3.0 一键安装（推荐）
+
+项目根目录提供 `install.sh`，可交互式完成全量部署，覆盖下述 3.1~3.8 的手工步骤：
+
+```bash
+# 全交互（询问 MySQL 本机安装/复用远程、企业名称、业务账号密码等）
+sudo ./install.sh
+
+# 参数化（跳过交互）
+sudo ./install.sh --mysql-host=192.168.31.118 --mysql-root-user=root \
+    --mysql-root-pass=xxx --db-pass=业务账号密码 --company="某科技有限公司" --non-interactive
+```
+
+关键行为：
+- **组件**：自动安装 `openjdk-17-jre-headless`、`nginx`、`redis-server`；MySQL 按需「本机安装（发行版默认 8.4 LTS）」或「复用已有实例」。
+- **数据库**：建库、导入 `schema.sql` / `data.sql` / `migration/*.sql`、创建并授权业务账号 `hc_crm`；已有库先 `mysqldump` 备份到脚本目录 `backup/`。
+- **本机 MySQL**：自动生成随机 root 密码，写入 `mysql_root_password.txt`（权限 600）并回显。
+- **企业名称**：替换前端品牌名 `HC CRM`（`--company` 指定）。
+- **幂等**：组件、库表、索引、密钥、配置均检测后跳过，可安全重复执行。
+- **开机自启**：自动生成 `hc-crm.service` 并启用 nginx / redis / 后端自启。
+- **产物约定**：脚本同目录需自带预编译产物 `hc-crm.jar` 与 `frontend/dist`。
+
+> 若仍需手工逐步部署（如已有精细化运维规范），继续看 3.1~3.8。
 
 ## 3.1 步骤 1：上传项目代码
 
@@ -606,11 +630,11 @@ sequenceDiagram
 
 | 层级 | 实现 | 位置 |
 |---|---|---|
-| 角色 | `sys_role.data_scope = ALL / SELF` | `AuthServiceImpl.loadUser` 计算 `LoginUser.dataScope` |
+| 角色 | `sys_role.data_scope = ALL / SELF / TEAM` | `AuthServiceImpl.loadUser` 计算 `LoginUser.dataScope` |
 | 菜单/接口权限 | `sys_menu.code`（如 `lead:view`）→ `@RequirePermission("lead:view")` 校验 | `JwtInterceptor.preHandle` |
-| 数据权限 | `DataScopes.apply()` 对 `SELF` 追加 `owner_id = 当前用户`；`verifyOwner()` 校验单条归属 | `security/DataScopes.java` |
+| 数据权限 | `DataScopes.apply()` 对 `SELF` 追加 `owner_id = 当前用户`、对 `TEAM` 追加 `owner_id IN teamIds`；`verifyOwner()` 校验单条归属 | `security/DataScopes.java` |
 
-- `LoginUser(id, username, nickname, permissions:Set<String>, dataScope)`；`isAdmin()` = `dataScope==ALL && permissions.contains("system:manage")`。
+- `LoginUser(id, username, nickname, permissions:Set<String>, dataScope, teamIds:List<Long>)`；`isAdmin()` = `dataScope==ALL && permissions.contains("system:manage")`；`teamIds` 为 `TEAM` 数据范围下可见成员（含自己与递归下级，`AuthServiceImpl.teamMemberIds` 计算）。
 - JWT 每次请求由 `JwtInterceptor` 调用 `authService.loadUser` 重新加载权限，角色变更即时生效。
 - `FollowController` 额外按 `bizType` 动态映射 `lead/customer/opportunity` + `:view/:edit` 校验。
 
@@ -627,7 +651,7 @@ sequenceDiagram
   - `MethodArgumentNotValidException/BindException` → 400，拼接字段错误；
   - `ConstraintViolationException/HttpMessageNotReadableException/IllegalArgumentException` → 400；
   - `NoResourceFoundException` → 404；其余 → 500（记录堆栈，不泄露细节）。
-- **参数校验**：实体/DTO 上的 `jakarta.validation` 注解（`@NotBlank/@NotNull/@Email/@DecimalMin/@Min/@Max`）+ 控制器 `@Valid`。注意：**导入接口内部走 `service.create()`，不经过 `@Valid`**，导入行仅校验公司名非空（见 8.4 已知问题）。
+- **参数校验**：实体/DTO 上的 `jakarta.validation` 注解（`@NotBlank/@NotNull/@Email/@Size/@DecimalMin/@Min/@Max`）+ 控制器 `@Valid`。导入接口内部走 `service.create()`，不经过 `@Valid`，故 `fromRow()` 单独复用了公司名/联系人/电话长度与邮箱格式校验；`GlobalExceptionHandler` 另对 `DataIntegrityViolationException` 兜底返回 400（字段超长等）。
 
 ### 5.3.7 JWT 鉴权流程
 
@@ -841,7 +865,7 @@ sequenceDiagram
 | GET | `/api/leads/{id}` | `lead:view` | 详情 |
 | PUT | `/api/leads/{id}` | `lead:edit` | 编辑（已转化不可改） |
 | DELETE | `/api/leads/{id}` | `lead:edit` | 删除（已转化不可删） |
-| GET | `/api/leads/duplicates` | `lead:view` | 查重 `companyName,phone,excludeId` |
+| GET | `/api/leads/duplicates` | `lead:view` | 查重 `companyName,phone,excludeId`；返回精确命中 + `similarLeads` 相似公司名（规范化模糊匹配） |
 | PUT | `/api/leads/assign` | `lead:edit` | 批量分配 `{ids:[],ownerId}` |
 | POST | `/api/leads/{id}/follows` | `lead:edit` | 新增跟进 `{followType,followTime,content,nextPlan}` |
 | GET | `/api/leads/{id}/follows` | `lead:view` | 跟进列表 |
@@ -862,7 +886,7 @@ sequenceDiagram
 | POST | `/api/customers/contacts` | `customer:edit` | 保存联系人 |
 | DELETE | `/api/customers/contacts/{id}` | `customer:edit` | 删除联系人 |
 | POST | `/api/customers/{id}/collaborators` | `customer:edit` | 加协作人 `{userId}` |
-| GET | `/api/customers/{id}/360` | `customer:view` | 360 视图 |
+| GET | `/api/customers/{id}/360` | `customer:view` | 360 视图（含转化线索与客户跟进聚合） |
 
 ### 商机（`opportunity:*`）
 | 方法 | 路径 | 权限 | 说明 |
@@ -870,7 +894,7 @@ sequenceDiagram
 | GET | `/api/opportunities` | `opportunity:view` | 分页 `keyword,stage,customerId` |
 | POST | `/api/opportunities` | `opportunity:edit` | 新建 |
 | GET | `/api/opportunities/{id}` | `opportunity:view` | 详情 |
-| PUT | `/api/opportunities/{id}` | `opportunity:edit` | 编辑（全量） |
+| PUT | `/api/opportunities/{id}` | `opportunity:edit` | 编辑（部分更新：`name/amount/expectedDate/ownerId` 可选，仅更新传入字段） |
 | DELETE | `/api/opportunities/{id}` | `opportunity:edit` | 删除（非 OPEN 不可删） |
 | PUT | `/api/opportunities/{id}/stage` | `opportunity:edit` | 变更阶段 `{stageCode,remark}` |
 | GET | `/api/opportunities/{id}/products` | `opportunity:view` | 产品列表 |
@@ -930,6 +954,7 @@ sequenceDiagram
 | GET | `/api/follows` | 动态（`{domain}:view`） | `bizType,bizId` |
 | GET | `/api/dashboard` | `dashboard:view` | `period=DAY/WEEK/MONTH/YEAR&date=yyyy-MM-dd` |
 | POST | `/api/skills/natural-lead` | 登录 | `{text}` |
+| POST | `/api/skills/natural-follow` | 登录 | `{text}`（解析公司名+跟进方式，创建 CUSTOMER 跟进） |
 | POST | `/api/skills/duplicate-check` | 登录 | `{companyName,phone}` |
 | GET | `/api/skills/follow-summary` | 登录 | `bizType,bizId` |
 | GET | `/api/skills/customer-summary/{id}` | 登录 | 客户摘要 |
@@ -937,14 +962,14 @@ sequenceDiagram
 ### 系统管理 / Webhook
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| GET | `/api/system/users` | 仅登录 | 用户列表（**代码未加 `system:manage`**，见 8.4） |
+| GET | `/api/system/users` | 仅登录 | 用户选项（仅返回 `id/nickname`，收敛字段） |
 | POST | `/api/system/users` | `system:manage` | 新建/更新用户（新建密码≥8位） |
 | POST | `/api/system/users/{userId}/roles/{roleId}` | `system:manage` | 分配角色 |
-| GET | `/api/system/roles` | 仅登录 | 角色列表（代码未加权限） |
+| GET | `/api/system/roles` | `system:manage` | 角色列表 |
 | POST | `/api/system/roles` | `system:manage` | 保存角色 |
-| GET | `/api/system/menus` | 仅登录 | 菜单列表（代码未加权限） |
+| GET | `/api/system/menus` | `system:manage` | 菜单列表 |
 | POST | `/api/system/roles/{roleId}/menus/{menuId}` | `system:manage` | 角色授权菜单 |
-| GET | `/api/system/configs` | 仅登录 | 配置 `type` 过滤（代码未加权限） |
+| GET | `/api/system/configs` | 仅登录 | 配置；公开字典类型放行，其余需管理员 |
 | POST | `/api/system/configs` | `system:manage` | 保存配置 |
 | POST | `/api/system/lead-mappings` | `system:manage` | 保存转化映射 |
 | GET | `/api/webhooks` | `system:manage` | 订阅列表 |
@@ -1055,21 +1080,21 @@ mysql -h <host> -P <port> -u hc_crm -p hc_crm < hc_crm_2026-01-01.sql
 | MCP 401 | `-32001 MCP 令牌无效` | Header 是否带 `Authorization: Bearer <MCP_TOKEN>` 或 `X-MCP-Token`；令牌是否与 `runtime.env` 一致 |
 | Webhook 未收到 | 无回调 | 查 `crm_webhook_log` 的 `success/error_message`；确认订阅 `enabled=1`、`events` 命中；URL 从服务器可访问 |
 
-## 8.4 已知实现问题（交付时须知）
+## 8.4 已知实现问题
 
-以下为代码层面已存在的缺陷（非本文档编造），运维/开发需知悉，建议按修复方案处理：
+下表问题 1~7 已在 P1/P2 修复中解决，问题 8、9 仍待处理：
 
-| 编号 | 问题 | 影响 | 位置 |
+| 编号 | 问题 | 状态 | 位置 |
 |---|---|---|---|
-| 1 | `GET /api/system/users|roles|menus|configs` 未加 `@RequirePermission` | 任意登录用户可读用户/角色/菜单/配置（密码字段 `WRITE_ONLY` 不泄露） | `SystemController` |
-| 2 | 创建线索/客户/商机未校验 `ownerId` 归属、商机未校验客户归属 | 可伪造归属、在他人客户下建商机 | `LeadServiceImpl/CustomerServiceImpl/OpportunityServiceImpl.create` |
-| 3 | `OpportunityServiceImpl.update` 未保留 `winRate/forecastRate` | 编辑商机后赢率被重置为 0 | `OpportunityServiceImpl.update` |
-| 4 | 线索查重为「先查后插」且无唯一约束 | 并发下可产生重复线索 | `LeadServiceImpl.create` + `crm_lead` 索引 |
-| 5 | 删除客户仅校验商机、未级联 | 删除后合同/跟进等成孤儿 | `CustomerServiceImpl.delete` |
-| 6 | 字段无 `@Size` 校验 | 超长字段触发 500 | 各实体 + `GlobalExceptionHandler` |
-| 7 | 导入不校验邮箱等格式（走 service 绕过 `@Valid`） | 脏数据入库 | `LeadServiceImpl.importFile` |
-| 8 | 无「修改密码」接口 | 无法自助改密 | `AuthController` |
-| 9 | 应用日志相对路径 | 日志与约定目录不一致 | `application.yml` `logging.file.name` |
+| 1 | `GET /api/system` 用户/角色/菜单/配置越权可读 | ✅ 已修复（P1-5：roles/menus 加 `system:manage`，users 收敛为 `id/nickname`，configs 按公开字典白名单放行） | `SystemController` |
+| 2 | 创建线索/客户/商机未校验 `ownerId` 归属 | ✅ 已修复（P1-4：创建强制归属 + 校验关联客户归属） | 各 Service `create` |
+| 3 | 商机更新未保留 `winRate/forecastRate` | ✅ 已修复（P1-1） | `OpportunityServiceImpl.update` |
+| 4 | 线索查重「先查后插」竞态 | ✅ 已修复（P1-2：生成列 + 唯一索引 + `DuplicateKeyException` 转换） | `LeadServiceImpl` + `crm_lead` |
+| 5 | 删除未级联导致孤儿数据 | ✅ 已修复（P1-3：删除前检查下游 + 级联软删） | `CustomerServiceImpl.delete` |
+| 6 | 字段无 `@Size`，超长触发 500 | ✅ 已修复（P2-1：实体加 `@Size` + `DataIntegrityViolationException` 兜底 400） | 各实体 + `GlobalExceptionHandler` |
+| 7 | 导入不校验邮箱等格式 | ✅ 已修复（P2-2：`fromRow` 复用长度/邮箱校验） | `LeadServiceImpl.importFile` |
+| 8 | 无「修改密码」接口 | ⚠️ 仍存在（需人工更新 BCrypt 哈希） | `AuthController` |
+| 9 | 应用日志相对路径与约定目录不一致 | ⚠️ 仍存在（P3） | `application.yml` `logging.file.name` |
 
 ## 8.5 升级与迁移注意
 
@@ -1089,6 +1114,8 @@ hc-crm/
 ├── pom.xml                     # Maven 构建（jar 打包，finalName=hc-crm）
 ├── schema.sql                  # 全量 DDL（30 表，CREATE IF NOT EXISTS）
 ├── data.sql                    # 种子数据（账号/角色/菜单/阶段/审批流/产品）
+├── install.sh                  # 交互式一键安装脚本
+├── migration/                  # 已有环境增量迁移（唯一索引、团队数据范围等）
 ├── start.sh                    # 启动脚本（读 runtime.env、校验密钥、健康检查）
 ├── nginx.conf                  # 静态托管 + /api、/mcp 反代
 ├── README.md                   # 项目说明
