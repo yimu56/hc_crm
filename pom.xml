@@ -9,7 +9,7 @@
     </parent>
     <groupId>com.hc</groupId>
     <artifactId>hc-crm</artifactId>
-    <version>1.0.0</version>
+    <version>1.4.0</version>
     <name>hc-crm</name>
     <description>企业内部客户关系管理系统</description>
     <properties>
