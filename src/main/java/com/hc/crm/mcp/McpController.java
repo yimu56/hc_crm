@@ -24,7 +24,7 @@ public class McpController {
         if(id==null)return ResponseEntity.accepted().build();
         try{
             Object result=switch(method){
-                case "initialize"->{response.setHeader("Mcp-Session-Id",UUID.randomUUID().toString());yield Map.of("protocolVersion","2025-03-26","capabilities",Map.of("tools",Map.of("listChanged",false)),"serverInfo",Map.of("name","hc-crm-mcp","version","1.4.0"),"instructions","企业内部 CRM 工具，仅返回获授权的业务数据");}
+                case "initialize"->{response.setHeader("Mcp-Session-Id",UUID.randomUUID().toString());yield Map.of("protocolVersion","2025-03-26","capabilities",Map.of("tools",Map.of("listChanged",false)),"serverInfo",Map.of("name","hc-crm-mcp","version","1.5.0"),"instructions","企业内部 CRM 工具，仅返回获授权的业务数据");}
                 case "ping"->Map.of();
                 case "tools/list"->Map.of("tools",mcpService.definitions(properties.getMcp().getEnabledTools()));
                 case "tools/call"->call(request);

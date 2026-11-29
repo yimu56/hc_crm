@@ -63,4 +63,14 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override public void logout(String jti) { if (jti != null) redis.delete("crm:token:" + jti); }
+
+    @Override public void changePassword(String oldPassword, String newPassword) {
+        LoginUser current = AuthContext.get();
+        SysUser user = userMapper.selectById(current.id());
+        if (user == null) throw new BizException(401, "用户不存在");
+        if (oldPassword == null || !encoder.matches(oldPassword, user.getPassword())) throw new BizException("当前密码不正确");
+        if (newPassword == null || newPassword.length() < 8) throw new BizException("新密码至少 8 位");
+        user.setPassword(encoder.encode(newPassword));
+        userMapper.updateById(user);
+    }
 }

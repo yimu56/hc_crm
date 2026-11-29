@@ -10,3 +10,5 @@ export interface PaymentRecord extends BaseModel { planId: number; contractId?: 
 export interface Follow extends BaseModel { bizType: string; bizId: number; followType: string; followTime: string; content: string; nextPlan?: string }
 export interface OptionModel { id?: number; configType: string; configKey: string; configValue: string; extra?: string; sortOrder?: number }
 export interface UserModel { id: number; username?: string; nickname: string }
+export interface SysUser extends BaseModel { username: string; nickname: string; status?: number; parentId?: number }
+export interface SysRole { id: number; code: string; name: string; dataScope?: string }

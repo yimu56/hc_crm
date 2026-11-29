@@ -15,3 +15,6 @@ export function logout() {
     location.href = '/login'
   })
 }
+export function changePassword(oldPassword: string, newPassword: string) {
+  return http.post<void>('/api/auth/change-password', { oldPassword, newPassword })
+}

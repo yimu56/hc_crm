@@ -8,4 +8,5 @@ public interface AuthService {
     Map<String, Object> login(String username, String password);
     LoginUser loadUser(Long userId);
     void logout(String jti);
+    void changePassword(String oldPassword, String newPassword);
 }

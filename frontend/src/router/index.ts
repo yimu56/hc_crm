@@ -13,7 +13,8 @@ const router = createRouter({
         { path: 'customers', component: () => import('../views/CustomerView.vue'), meta: { title: '客户与联系人' } },
         { path: 'opportunities', component: () => import('../views/OpportunityView.vue'), meta: { title: '商机管理' } },
         { path: 'contracts', component: () => import('../views/ContractView.vue'), meta: { title: '合同管理' } },
-        { path: 'payments', component: () => import('../views/PaymentView.vue'), meta: { title: '回款与发票' } }
+        { path: 'payments', component: () => import('../views/PaymentView.vue'), meta: { title: '回款与发票' } },
+        { path: 'users', component: () => import('../views/UserManagementView.vue'), meta: { title: '用户管理' } }
       ]
     }
   ]
