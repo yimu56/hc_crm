@@ -1,12 +1,14 @@
 package com.hc.crm.service.impl;
 
 import com.hc.crm.common.*;
+import com.hc.crm.domain.Follow;
 import com.hc.crm.domain.Lead;
 import com.hc.crm.service.AiService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.regex.*;
 
@@ -43,6 +45,28 @@ public class AiServiceImpl implements AiService {
         Map<String,Object> data=Objects.requireNonNull(response).data();Map<?,?> customer=(Map<?,?>)data.get("customer");
         String text="客户 "+customer.get("companyName")+"：商机 "+((List<?>)data.get("opportunities")).size()+" 个，合同 "+((List<?>)data.get("contracts")).size()+" 份，商机金额 "+data.get("opportunityAmount")+"，累计回款 "+data.get("receivedAmount")+"。";
         return Map.of("summary",text,"detail",data);
+    }
+    @Override public Map<String,Object> createFollowFromText(String text,String authorization) {
+        if(text==null||text.isBlank())throw new BizException("自然语言内容不能为空");
+        String company=match(text,"([\\p{IsHan}A-Za-z0-9（）()_-]{2,80}?公司)");
+        if(company==null)throw new BizException("无法识别公司名称，请使用“在某某公司创建一条跟进：拜访，讨论方案”格式");
+        String followType="电话";
+        if(text.contains("拜访"))followType="拜访";else if(text.contains("邮件"))followType="邮件";
+        else if(text.contains("微信"))followType="微信";else if(text.contains("会议"))followType="会议";
+        String content=text.replace(company,"").replaceAll("(创建一条跟进|跟进记录|跟进|拜访|电话|邮件|微信|会议|记录|：|:)", " ").replaceAll("\\s+"," ").trim();
+        if(content.isBlank())content="跟进记录";
+        String nextPlan=match(text,"(?:下一步|后续|计划)[:：\\s]*([^，,。；;]+)");
+        ApiResponse<Map<String,Object>> resp=restClient.get().uri(uri->uri.path("/api/customers").queryParam("keyword",company).queryParam("size",10).build()).header("Authorization",authorization).retrieve().body(new ParameterizedTypeReference<>(){});
+        Map<String,Object> data=Objects.requireNonNull(resp).data();
+        List<?> records=(List<?>)data.getOrDefault("records",List.of());
+        if(records.isEmpty())throw new BizException("未找到客户「"+company+"」，请先确认客户已创建");
+        Map<?,?> customer=(Map<?,?>)records.get(0);
+        Follow follow=new Follow();
+        follow.setBizType("CUSTOMER");follow.setBizId(Long.valueOf(String.valueOf(customer.get("id"))));
+        follow.setFollowType(followType);follow.setFollowTime(LocalDateTime.now());
+        follow.setContent(content);follow.setNextPlan(nextPlan);
+        ApiResponse<Map<String,Object>> created=restClient.post().uri("/api/follows").header("Authorization",authorization).body(follow).retrieve().body(new ParameterizedTypeReference<>(){});
+        return Map.of("customer",company,"followType",followType,"result",Objects.requireNonNull(created).data());
     }
     private String match(String text,String regex){Matcher matcher=Pattern.compile(regex).matcher(text);return matcher.find()?matcher.group(1).trim():null;}
 }

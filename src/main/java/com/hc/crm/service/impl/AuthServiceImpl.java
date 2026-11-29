@@ -44,10 +44,22 @@ public class AuthServiceImpl implements AuthService {
         List<Long> roleIds = userRoleMapper.selectList(Wrappers.<SysUserRole>lambdaQuery().eq(SysUserRole::getUserId, userId)).stream().map(SysUserRole::getRoleId).toList();
         if (roleIds.isEmpty()) return new LoginUser(userId, user.getUsername(), user.getNickname(), Set.of(), "SELF");
         List<SysRole> roles = roleMapper.selectBatchIds(roleIds);
-        String scope = roles.stream().anyMatch(r -> "ALL".equals(r.getDataScope())) ? "ALL" : "SELF";
+        String scope = "SELF";
+        if (roles.stream().anyMatch(r -> "ALL".equals(r.getDataScope()))) scope = "ALL";
+        else if (roles.stream().anyMatch(r -> "TEAM".equals(r.getDataScope()))) scope = "TEAM";
         List<Long> menuIds = roleMenuMapper.selectList(Wrappers.<SysRoleMenu>lambdaQuery().in(SysRoleMenu::getRoleId, roleIds)).stream().map(SysRoleMenu::getMenuId).distinct().toList();
         Set<String> permissions = menuIds.isEmpty() ? Set.of() : menuMapper.selectBatchIds(menuIds).stream().map(SysMenu::getCode).collect(Collectors.toSet());
-        return new LoginUser(userId, user.getUsername(), user.getNickname(), permissions, scope);
+        List<Long> teamIds = "TEAM".equals(scope) ? teamMemberIds(userId) : List.of();
+        return new LoginUser(userId, user.getUsername(), user.getNickname(), permissions, scope, teamIds);
+    }
+    private List<Long> teamMemberIds(Long userId) {
+        List<Long> result = new ArrayList<>(); result.add(userId);
+        Deque<Long> queue = new ArrayDeque<>(); queue.add(userId);
+        while (!queue.isEmpty()) {
+            List<SysUser> children = userMapper.selectList(Wrappers.<SysUser>lambdaQuery().eq(SysUser::getParentId, queue.poll()));
+            for (SysUser child : children) if (!result.contains(child.getId())) { result.add(child.getId()); queue.add(child.getId()); }
+        }
+        return result;
     }
 
     @Override public void logout(String jti) { if (jti != null) redis.delete("crm:token:" + jti); }

@@ -90,7 +90,19 @@ public class LeadServiceImpl implements LeadService {
         List<Lead> leads = (isBlank(companyName) && isBlank(phone)) ? List.of() : leadMapper.selectList(leadQuery);
         List<Customer> customers = isBlank(companyName) ? List.of() : customerMapper.selectList(Wrappers.<Customer>lambdaQuery().eq(Customer::getCompanyName, companyName.trim()));
         List<Contact> contacts = isBlank(phone) ? List.of() : contactMapper.selectList(Wrappers.<Contact>lambdaQuery().eq(Contact::getPhone, phone.trim()));
-        return Map.of("duplicate", !leads.isEmpty() || !customers.isEmpty() || !contacts.isEmpty(), "leads", leads, "customers", customers, "contacts", contacts);
+        // 相似公司名模糊匹配（仅用于提示，不参与创建/更新的硬拦截）
+        String normalized = normalize(companyName);
+        List<Lead> similarLeads = isBlank(normalized) ? List.of()
+                : leadMapper.selectList(Wrappers.<Lead>lambdaQuery().ne(excludeId != null, Lead::getId, excludeId).like(Lead::getCompanyName, normalized));
+        return Map.of("duplicate", !leads.isEmpty() || !customers.isEmpty() || !contacts.isEmpty() || !similarLeads.isEmpty(),
+                "leads", leads, "similarLeads", similarLeads, "customers", customers, "contacts", contacts);
+    }
+    private String normalize(String name) {
+        if (name == null) return null;
+        String n = name.replaceAll("[（(].*?[)）]", "").replaceAll("\\s+", "");
+        n = n.replaceAll("(股份有限公司|集团有限公司|有限责任公司|有限公司|股份公司|公司|集团)", "");
+        n = n.replaceFirst("^(北京|天津|上海|重庆|河北|山西|辽宁|吉林|黑龙江|江苏|浙江|安徽|福建|江西|山东|河南|湖北|湖南|广东|海南|四川|贵州|云南|陕西|甘肃|青海|台湾|内蒙古|广西|西藏|宁夏|新疆|香港|澳门|深圳|广州|杭州|南京|武汉|成都|西安|苏州|宁波|青岛|厦门|长沙|郑州|东莞|佛山|无锡|温州|合肥|福州|石家庄|哈尔滨|长春|沈阳|大连|昆明|济南|太原|南昌|贵阳|兰州|西宁|银川|乌鲁木齐)(省|市|自治区|特别行政区)?", "");
+        return n;
     }
     private boolean hasLeadDuplicate(String company, String phone, Long excludeId) {
         Object value = duplicates(company, phone, excludeId).get("leads");
@@ -201,7 +213,14 @@ public class LeadServiceImpl implements LeadService {
         Lead lead = new Lead(); lead.setCompanyName(value(row, "companyName", "公司名称")); lead.setContactName(value(row, "contactName", "联系人"));
         lead.setPhone(value(row, "phone", "电话", "手机号")); lead.setEmail(value(row, "email", "邮箱")); lead.setSourceChannel(value(row, "sourceChannel", "来源渠道"));
         lead.setProductInterest(value(row, "productInterest", "意向产品")); lead.setIntentionLevel(value(row, "intentionLevel", "意向等级"));
-        if (isBlank(lead.getCompanyName())) throw new BizException("公司名称不能为空"); return lead;
+        if (isBlank(lead.getCompanyName())) throw new BizException("公司名称不能为空");
+        if (lead.getCompanyName().length() > 200) throw new BizException("公司名称不能超过200字");
+        if (lead.getContactName() != null && lead.getContactName().length() > 100) throw new BizException("联系人不能超过100字");
+        if (lead.getPhone() != null && lead.getPhone().length() > 40) throw new BizException("电话不能超过40字");
+        if (lead.getEmail() != null && !lead.getEmail().isBlank()
+                && !lead.getEmail().matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$"))
+            throw new BizException("邮箱格式不正确");
+        return lead;
     }
     private String value(Map<String, String> row, String... names) { for (String name : names) if (row.containsKey(name)) return row.get(name); return null; }
 

@@ -6,4 +6,5 @@ public interface AiService {
     Map<String,Object> smartDuplicate(String companyName,String phone,String authorization);
     Map<String,Object> followSummary(String bizType,Long bizId,String authorization);
     Map<String,Object> customerSummary(Long customerId,String authorization);
+    Map<String,Object> createFollowFromText(String text,String authorization);
 }

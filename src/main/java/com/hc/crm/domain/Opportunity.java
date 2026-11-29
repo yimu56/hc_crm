@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 @Data @EqualsAndHashCode(callSuper = true)
 @TableName("crm_opportunity")
 public class Opportunity extends BaseEntity {
-    @NotBlank(message = "商机名称不能为空") private String name;
+    @NotBlank(message = "商机名称不能为空") @Size(max = 200, message = "商机名称不能超过200字") private String name;
     @NotNull(message = "关联客户不能为空") private Long customerId;
     @NotNull(message = "金额不能为空") @DecimalMin(value = "0", message = "金额不能小于零") private BigDecimal amount;
     @NotBlank(message = "销售阶段不能为空") private String stageCode;

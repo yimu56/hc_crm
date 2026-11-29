@@ -26,6 +26,7 @@ hc-crm/
 ├── pom.xml                         # Maven 单模块依赖与构建配置
 ├── schema.sql                      # 全量非破坏性 DDL
 ├── data.sql                        # 角色、菜单、阶段、审批流等基础数据
+├── migration/                      # 已有环境的一次性增量迁移脚本
 ├── start.sh                        # jar 启动、日志与健康检查
 ├── nginx.conf                      # 静态托管与反向代理
 ├── src/
@@ -73,7 +74,7 @@ WHERE table_schema = 'hc_crm';
 SHOW CREATE TABLE hc_crm.crm_lead;
 ```
 
-如表结构不一致，先备份并编写独立迁移语句，不直接覆盖生产数据。`data.sql` 使用 `INSERT IGNORE`，可重复执行。
+如表结构不一致，先备份再执行 `migration/` 目录下的增量迁移，不直接覆盖生产数据。`migration/` 现有两项：`20261129_p1_lead_unique.sql`（有效线索公司名/电话唯一索引）与 `20261129_p2_team_scope.sql`（`sys_user.parent_id` 团队数据范围）。`data.sql` 使用 `INSERT IGNORE`，可重复执行。
 
 ## 配置
 
@@ -104,7 +105,7 @@ mvn clean package
 java -jar target/hc-crm.jar
 ```
 
-单元测试覆盖线索转化、重复转化拦截、赢率预测、回款超额防护、结清状态、JWT 与默认密码哈希。
+单元测试覆盖线索转化与查重、归属越权防护、商机赢率保留、回款超额与结清、系统只读端点权限、审批流程与 JWT。
 
 ### 前端
 
@@ -254,6 +255,7 @@ Skills 使用当前 JWT 调用本系统 REST API，保留 RBAC 与数据权限�
 
 - `POST /api/skills/natural-lead`：自然语言创建线索。
 - `POST /api/skills/duplicate-check`：公司名、电话智能查重。
+- `POST /api/skills/natural-follow`：自然语言创建跟进记录。
 - `GET /api/skills/follow-summary?bizType=CUSTOMER&bizId=1`：跟进摘要。
 - `GET /api/skills/customer-summary/1`：客户 360 文本汇总。
 
@@ -279,7 +281,7 @@ Skills 使用当前 JWT 调用本系统 REST API，保留 RBAC 与数据权限�
 ## 安全说明
 
 - 登录密码使用 BCrypt，JWT 会话同时保存于 Redis，注销立即失效。
-- 菜单权限通过 `@RequirePermission` 校验，数据权限支持 `ALL` 与 `SELF`。
+- 菜单权限通过 `@RequirePermission` 校验，数据权限支持 `ALL`、`SELF` 与 `TEAM`（团队，基于 `sys_user.parent_id` 组织上下级关系）。
 - 所有主要业务表预留 `tenant_id`，当前版本不启用租户隔离。
 - 销售阶段、字段选项、线索转化映射和审批节点均通过配置表管理。
 - MCP 与 REST 使用独立凭据，Webhook 使用独立订阅密钥。

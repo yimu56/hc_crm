@@ -61,11 +61,17 @@ public class CustomerServiceImpl implements CustomerService {
         Customer customer = get(id); List<Opportunity> opportunities = opportunityMapper.selectList(Wrappers.<Opportunity>lambdaQuery().eq(Opportunity::getCustomerId, id));
         List<Contract> contracts = contractMapper.selectList(Wrappers.<Contract>lambdaQuery().eq(Contract::getCustomerId, id));
         List<PaymentRecord> payments = contracts.isEmpty() ? List.of() : paymentMapper.selectList(Wrappers.<PaymentRecord>lambdaQuery().in(PaymentRecord::getContractId, contracts.stream().map(Contract::getId).toList()));
+        List<Lead> convertedLeads = leadMapper.selectList(Wrappers.<Lead>lambdaQuery().eq(Lead::getConvertedCustomerId, id));
+        List<Long> leadIds = convertedLeads.stream().map(Lead::getId).toList();
+        List<Follow> leadFollows = leadIds.isEmpty() ? List.of() : followMapper.selectList(Wrappers.<Follow>lambdaQuery().eq(Follow::getBizType, "LEAD").in(Follow::getBizId, leadIds));
+        List<Follow> customerFollows = followMapper.selectList(Wrappers.<Follow>lambdaQuery().eq(Follow::getBizType, "CUSTOMER").eq(Follow::getBizId, id));
+        List<Follow> allFollows = new ArrayList<>(leadFollows); allFollows.addAll(customerFollows);
+        allFollows.sort(Comparator.comparing(Follow::getFollowTime).reversed());
         Map<String, Object> result = new LinkedHashMap<>(); result.put("customer", customer); result.put("contacts", contacts(id));
         result.put("collaborators", collaboratorMapper.selectList(Wrappers.<CustomerCollaborator>lambdaQuery().eq(CustomerCollaborator::getCustomerId, id)));
-        result.put("leads", leadMapper.selectList(Wrappers.<Lead>lambdaQuery().eq(Lead::getConvertedCustomerId, id)));
+        result.put("leads", convertedLeads);
         result.put("opportunities", opportunities); result.put("contracts", contracts); result.put("payments", payments);
-        result.put("follows", followMapper.selectList(Wrappers.<Follow>lambdaQuery().eq(Follow::getBizType, "CUSTOMER").eq(Follow::getBizId, id).orderByDesc(Follow::getFollowTime)));
+        result.put("follows", allFollows);
         result.put("opportunityAmount", opportunities.stream().map(Opportunity::getAmount).filter(Objects::nonNull).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add));
         result.put("receivedAmount", payments.stream().map(PaymentRecord::getAmount).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add)); return result;
     }

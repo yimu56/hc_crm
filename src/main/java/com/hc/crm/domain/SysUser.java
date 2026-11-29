@@ -13,4 +13,5 @@ public class SysUser extends BaseEntity {
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) private String password;
     private String nickname;
     private Integer status = 1;
+    private Long parentId;
 }
