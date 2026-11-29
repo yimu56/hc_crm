@@ -182,7 +182,7 @@ sudo systemctl reload nginx
 - 角色：管理员
 - 数据范围：全部数据
 
-首次登录后应创建独立管理账号并停用默认账号，同时更换 JWT 与 MCP 默认令牌。
+首次登录后应创建独立管理账号并停用默认账号，同时更换 JWT 与 MCP 默认令牌。登录后可在右上角用户菜单中修改密码；管理员可在「用户管理」页面新增用户、编辑用户与分配角色。
 
 ## REST API 示例
 
@@ -221,6 +221,8 @@ curl http://127.0.0.1:8080/api/leads \
 | 实际到账 | `POST /api/payments/records` |
 | 数据概览 | `GET /api/dashboard?period=MONTH&date=2026-01-01` |
 | 元数据配置 | `GET/POST /api/system/configs` |
+| 修改密码 | `POST /api/auth/change-password` |
+| 用户管理 | `GET /api/system/users/full`、`POST /api/system/users` |
 | Webhook | `GET/POST /api/webhooks` |
 
 ## MCP 接入
@@ -293,7 +295,7 @@ Skills 使用当前 JWT 调用本系统 REST API，保留 RBAC 与数据权限�
 
 ## 安全说明
 
-- 登录密码使用 BCrypt，JWT 会话同时保存于 Redis，注销立即失效。
+- 登录密码使用 BCrypt，JWT 会话同时保存于 Redis，注销立即失效；支持登录后自助修改密码。
 - 菜单权限通过 `@RequirePermission` 校验，数据权限支持 `ALL`、`SELF` 与 `TEAM`（团队，基于 `sys_user.parent_id` 组织上下级关系）。
 - 所有主要业务表预留 `tenant_id`，当前版本不启用租户隔离。
 - 销售阶段、字段选项、线索转化映射和审批节点均通过配置表管理。

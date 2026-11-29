@@ -1,7 +1,7 @@
 <template>
   <div class="page-card">
     <div class="toolbar"><div class="spacer"></div><el-button type="primary" :icon="Plus" @click="openEdit()">新增用户</el-button></div>
-    <el-table v-loading="loading" :data="rows">
+    <el-table v-loading="loading" :data="rows" max-height="calc(100vh - 300px)">
       <el-table-column prop="id" label="ID" width="70" />
       <el-table-column prop="username" label="用户名" min-width="140" />
       <el-table-column prop="nickname" label="昵称" min-width="140" />
