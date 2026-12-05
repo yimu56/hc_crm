@@ -9,6 +9,7 @@
         <el-menu-item index="/opportunities"><el-icon><TrendCharts /></el-icon><span>商机管理</span></el-menu-item>
         <el-menu-item index="/contracts"><el-icon><Document /></el-icon><span>合同管理</span></el-menu-item>
         <el-menu-item index="/payments"><el-icon><Wallet /></el-icon><span>回款与发票</span></el-menu-item>
+        <el-menu-item v-if="canViewBaseData" index="/base-data"><el-icon><Setting /></el-icon><span>基础信息配置</span></el-menu-item>
         <el-menu-item v-if="isAdmin" index="/users"><el-icon><User /></el-icon><span>用户管理</span></el-menu-item>
       </el-menu>
       <div class="aside-foot" v-if="!collapsed">私有化部署 · 企业内部使用</div>
@@ -33,11 +34,12 @@
 </template>
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { DataAnalysis, Aim, OfficeBuilding, TrendCharts, Document, Wallet, User, Fold, Expand, ArrowDown } from '@element-plus/icons-vue'
+import { DataAnalysis, Aim, OfficeBuilding, TrendCharts, Document, Wallet, Setting, User, Fold, Expand, ArrowDown } from '@element-plus/icons-vue'
 import { ElMessage, type FormInstance } from 'element-plus'
 import { authState, loadCurrentUser, logout, changePassword } from '../auth'
 const collapsed = ref(false)
 const isAdmin = computed(() => authState.permissions.includes('system:manage'))
+const canViewBaseData = computed(() => authState.permissions.includes('basedata:view') || authState.permissions.includes('product:view'))
 const pwdVisible = ref(false), pwdFormRef = ref<FormInstance>()
 const pwdForm = reactive({ oldPassword: '', newPassword: '', confirm: '' })
 const pwdRules = {

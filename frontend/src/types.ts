@@ -8,7 +8,12 @@ export interface Contract extends BaseModel { contractNo?: string; opportunityId
 export interface PaymentPlan extends BaseModel { contractId: number; periodNo: number; amount: number; receivedAmount?: number; dueDate: string; status?: string }
 export interface PaymentRecord extends BaseModel { planId: number; contractId?: number; amount: number; paidAt: string; transactionNo?: string; remark?: string }
 export interface Follow extends BaseModel { bizType: string; bizId: number; followType: string; followTime: string; content: string; nextPlan?: string }
-export interface OptionModel { id?: number; configType: string; configKey: string; configValue: string; extra?: string; sortOrder?: number }
+export interface OptionModel { id?: number; configType: string; configKey: string; configValue: string; extra?: string; sortOrder?: number; status?: number; durationDays?: number; nextCodes?: string }
+export interface Product extends BaseModel { productNo?: string; name: string; description?: string; specification?: string; unit?: string; price: number; category: string; status?: number }
+export interface ProductCategory extends BaseModel { name: string; status?: number; sortOrder?: number; remark?: string }
+export interface OpportunityType extends BaseModel { code?: string; name: string; status?: number; sortOrder?: number; remark?: string }
+export interface Manufacturer extends BaseModel { code?: string; name: string; contactName?: string; contactPhone?: string; status?: number; remark?: string; typeIds?: number[] }
+export interface ExpenseType extends BaseModel { code?: string; name: string; direction: 'INCOME' | 'EXPENSE'; status?: number; sortOrder?: number; remark?: string }
 export interface UserModel { id: number; username?: string; nickname: string }
 export interface SysUser extends BaseModel { username: string; nickname: string; status?: number; parentId?: number }
 export interface SysRole { id: number; code: string; name: string; dataScope?: string }

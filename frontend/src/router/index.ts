@@ -14,6 +14,8 @@ const router = createRouter({
         { path: 'opportunities', component: () => import('../views/OpportunityView.vue'), meta: { title: '商机管理' } },
         { path: 'contracts', component: () => import('../views/ContractView.vue'), meta: { title: '合同管理' } },
         { path: 'payments', component: () => import('../views/PaymentView.vue'), meta: { title: '回款与发票' } },
+        { path: 'base-data', component: () => import('../views/BaseDataView.vue'), meta: { title: '基础信息配置' } },
+        { path: 'products', redirect: '/base-data?tab=products' },
         { path: 'users', component: () => import('../views/UserManagementView.vue'), meta: { title: '用户管理' } }
       ]
     }

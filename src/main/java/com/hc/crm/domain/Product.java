@@ -10,9 +10,12 @@ import java.math.BigDecimal;
 @Data @EqualsAndHashCode(callSuper = true)
 @TableName("crm_product")
 public class Product extends BaseEntity {
+    private String productNo;
     @NotBlank(message = "产品名称不能为空") private String name;
+    private String description;
     private String specification;
-    @NotNull(message = "产品价格不能为空") @DecimalMin("0") private BigDecimal price;
+    private String unit;
+    @NotNull(message = "产品参考单价不能为空") @DecimalMin("0") private BigDecimal price;
     private String category;
     private Integer status = 1;
 }

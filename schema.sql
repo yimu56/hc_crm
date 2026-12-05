@@ -34,8 +34,12 @@ CREATE TABLE IF NOT EXISTS sys_role_menu (
 CREATE TABLE IF NOT EXISTS sys_config (
   id BIGINT PRIMARY KEY AUTO_INCREMENT, tenant_id BIGINT NOT NULL DEFAULT 1, config_type VARCHAR(64) NOT NULL,
   config_key VARCHAR(100) NOT NULL, config_value VARCHAR(255) NOT NULL, extra VARCHAR(255), sort_order INT DEFAULT 0,
+  status TINYINT NOT NULL DEFAULT 1, duration_days INT NOT NULL DEFAULT 0, next_codes VARCHAR(1000),
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  deleted TINYINT NOT NULL DEFAULT 0, UNIQUE KEY uk_config (tenant_id, config_type, config_key)
+  deleted TINYINT NOT NULL DEFAULT 0,
+  active_stage_sort_order INT GENERATED ALWAYS AS (CASE WHEN config_type = 'SALES_STAGE' AND deleted = 0 THEN sort_order ELSE NULL END) VIRTUAL,
+  UNIQUE KEY uk_config (tenant_id, config_type, config_key),
+  UNIQUE KEY uk_stage_active_sort (tenant_id, config_type, active_stage_sort_order)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='元数据配置';
 CREATE TABLE IF NOT EXISTS crm_lead_field_mapping (
   id BIGINT PRIMARY KEY AUTO_INCREMENT, tenant_id BIGINT NOT NULL DEFAULT 1, source_field VARCHAR(64) NOT NULL,
@@ -139,11 +143,24 @@ CREATE TABLE IF NOT EXISTS crm_invoice_record (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   deleted TINYINT NOT NULL DEFAULT 0, KEY idx_invoice_contract (contract_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='开票记录';
-CREATE TABLE IF NOT EXISTS crm_product (
-  id BIGINT PRIMARY KEY AUTO_INCREMENT, tenant_id BIGINT NOT NULL DEFAULT 1, name VARCHAR(200) NOT NULL,
-  specification VARCHAR(255), price DECIMAL(18,2) NOT NULL, category VARCHAR(100), status TINYINT NOT NULL DEFAULT 1,
+CREATE TABLE IF NOT EXISTS crm_product_category (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT, tenant_id BIGINT NOT NULL DEFAULT 1, name VARCHAR(100) NOT NULL,
+  status TINYINT NOT NULL DEFAULT 1, sort_order INT NOT NULL DEFAULT 0, remark VARCHAR(500),
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  deleted TINYINT NOT NULL DEFAULT 0, KEY idx_product_category (category)
+  deleted TINYINT NOT NULL DEFAULT 0,
+  active_name VARCHAR(100) GENERATED ALWAYS AS (CASE WHEN deleted = 0 THEN TRIM(name) ELSE NULL END) VIRTUAL,
+  UNIQUE KEY uk_product_category_active_name (tenant_id, active_name), KEY idx_product_category_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='产品分类';
+
+CREATE TABLE IF NOT EXISTS crm_product (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT, tenant_id BIGINT NOT NULL DEFAULT 1, product_no VARCHAR(32), name VARCHAR(200) NOT NULL,
+  description TEXT, specification VARCHAR(255), unit VARCHAR(32), price DECIMAL(18,2) NOT NULL, category VARCHAR(100), status TINYINT NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  deleted TINYINT NOT NULL DEFAULT 0,
+  active_product_no VARCHAR(32) GENERATED ALWAYS AS (CASE WHEN deleted = 0 AND product_no IS NOT NULL AND TRIM(product_no) <> '' THEN TRIM(product_no) ELSE NULL END) VIRTUAL,
+  active_name VARCHAR(200) GENERATED ALWAYS AS (CASE WHEN deleted = 0 THEN TRIM(name) ELSE NULL END) VIRTUAL,
+  UNIQUE KEY uk_product_active_no (tenant_id, active_product_no), UNIQUE KEY uk_product_active_name (tenant_id, active_name),
+  KEY idx_product_category (category)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='产品目录';
 
 CREATE TABLE IF NOT EXISTS crm_quote (
@@ -159,6 +176,46 @@ CREATE TABLE IF NOT EXISTS crm_quote_item (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   deleted TINYINT NOT NULL DEFAULT 0, KEY idx_quote_item (quote_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='报价明细';
+CREATE TABLE IF NOT EXISTS crm_manufacturer (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT, tenant_id BIGINT NOT NULL DEFAULT 1, code VARCHAR(32), name VARCHAR(200) NOT NULL,
+  contact_name VARCHAR(100), contact_phone VARCHAR(40), status TINYINT NOT NULL DEFAULT 1, remark VARCHAR(500),
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  deleted TINYINT NOT NULL DEFAULT 0,
+  active_code VARCHAR(32) GENERATED ALWAYS AS (CASE WHEN deleted = 0 AND code IS NOT NULL AND TRIM(code) <> '' THEN TRIM(code) ELSE NULL END) VIRTUAL,
+  active_name VARCHAR(200) GENERATED ALWAYS AS (CASE WHEN deleted = 0 THEN TRIM(name) ELSE NULL END) VIRTUAL,
+  UNIQUE KEY uk_manufacturer_active_code (tenant_id, active_code), UNIQUE KEY uk_manufacturer_active_name (tenant_id, active_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='厂家';
+
+CREATE TABLE IF NOT EXISTS crm_opportunity_type (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT, tenant_id BIGINT NOT NULL DEFAULT 1, code VARCHAR(32), name VARCHAR(100) NOT NULL,
+  status TINYINT NOT NULL DEFAULT 1, sort_order INT NOT NULL DEFAULT 0, remark VARCHAR(500),
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  deleted TINYINT NOT NULL DEFAULT 0,
+  active_code VARCHAR(32) GENERATED ALWAYS AS (CASE WHEN deleted = 0 AND code IS NOT NULL AND TRIM(code) <> '' THEN TRIM(code) ELSE NULL END) VIRTUAL,
+  active_name VARCHAR(100) GENERATED ALWAYS AS (CASE WHEN deleted = 0 THEN TRIM(name) ELSE NULL END) VIRTUAL,
+  UNIQUE KEY uk_opportunity_type_active_code (tenant_id, active_code), UNIQUE KEY uk_opportunity_type_active_name (tenant_id, active_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商机类型';
+
+CREATE TABLE IF NOT EXISTS crm_manufacturer_opportunity_type (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT, tenant_id BIGINT NOT NULL DEFAULT 1, manufacturer_id BIGINT NOT NULL, type_id BIGINT NOT NULL,
+  enabled TINYINT NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  deleted TINYINT NOT NULL DEFAULT 0,
+  UNIQUE KEY uk_manufacturer_type (manufacturer_id, type_id), KEY idx_manufacturer_type_id (type_id),
+  KEY idx_manufacturer_type_enabled (manufacturer_id, enabled)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='厂家商机类型绑定';
+
+CREATE TABLE IF NOT EXISTS crm_expense_type (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT, tenant_id BIGINT NOT NULL DEFAULT 1, code VARCHAR(32), name VARCHAR(100) NOT NULL,
+  direction VARCHAR(16) NOT NULL, status TINYINT NOT NULL DEFAULT 1, sort_order INT NOT NULL DEFAULT 0, remark VARCHAR(500),
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  deleted TINYINT NOT NULL DEFAULT 0,
+  active_code VARCHAR(32) GENERATED ALWAYS AS (CASE WHEN deleted = 0 AND code IS NOT NULL AND TRIM(code) <> '' THEN TRIM(code) ELSE NULL END) VIRTUAL,
+  active_name VARCHAR(100) GENERATED ALWAYS AS (CASE WHEN deleted = 0 THEN TRIM(name) ELSE NULL END) VIRTUAL,
+  UNIQUE KEY uk_expense_type_active_code (tenant_id, active_code),
+  UNIQUE KEY uk_expense_type_active_name (tenant_id, direction, active_name), KEY idx_expense_type_direction (direction, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='费用类型';
+
 CREATE TABLE IF NOT EXISTS crm_approval_flow (
   id BIGINT PRIMARY KEY AUTO_INCREMENT, tenant_id BIGINT NOT NULL DEFAULT 1, biz_type VARCHAR(32) NOT NULL,
   name VARCHAR(100) NOT NULL, enabled TINYINT NOT NULL DEFAULT 1,

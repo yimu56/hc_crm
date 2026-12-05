@@ -28,7 +28,9 @@ public class SystemController {
     @GetMapping("/configs") public ApiResponse<List<SysConfig>> configs(@RequestParam(required=false)String type){
         LoginUser user=AuthContext.current();if(user==null)throw new BizException(401,"登录状态已失效");
         if(type==null||!PUBLIC_DICT.contains(type)){if(!user.isAdmin())throw new BizException(403,"缺少操作权限");}
-        return ApiResponse.ok(configMapper.selectList(Wrappers.<SysConfig>lambdaQuery().eq(type!=null&&!type.isBlank(),SysConfig::getConfigType,type).orderByAsc(SysConfig::getConfigType).orderByAsc(SysConfig::getSortOrder)));
+        return ApiResponse.ok(configMapper.selectList(Wrappers.<SysConfig>lambdaQuery().eq(type!=null&&!type.isBlank(),SysConfig::getConfigType,type)
+                .eq("SALES_STAGE".equals(type),SysConfig::getStatus,1)
+                .orderByAsc(SysConfig::getConfigType).orderByAsc(SysConfig::getSortOrder)));
     }
     @PostMapping("/configs") @RequirePermission("system:manage") public ApiResponse<SysConfig> config(@RequestBody SysConfig value){if(value.getId()==null)configMapper.insert(value);else configMapper.updateById(value);return ApiResponse.ok(value);}
     @PostMapping("/lead-mappings") @RequirePermission("system:manage") public ApiResponse<LeadFieldMapping> mapping(@RequestBody LeadFieldMapping value){if(value.getId()==null)mappingMapper.insert(value);else mappingMapper.updateById(value);return ApiResponse.ok(value);}

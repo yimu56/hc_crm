@@ -27,6 +27,8 @@ class LeadServiceImplTest {
     @BeforeEach void init(){lead=new Lead();lead.setId(1L);lead.setCompanyName("测试科技有限公司");lead.setContactName("张三");lead.setPhone("13800000000");lead.setProductInterest("咨询服务");lead.setOwnerId(1L);lead.setFollowStatus("NEW");}
     @Test void convertCreatesCustomerContactAndOpportunity(){
         when(leadMapper.lockById(1L)).thenReturn(lead);when(customerMapper.selectList(any())).thenReturn(List.of());when(mappingMapper.selectList(any())).thenReturn(List.of());
+        SysConfig initialStage=new SysConfig();initialStage.setConfigKey("DISCOVERY");initialStage.setExtra("10");initialStage.setStatus(1);initialStage.setSortOrder(1);
+        when(configMapper.selectOne(any())).thenReturn(initialStage);
         doAnswer(x->{((Customer)x.getArgument(0)).setId(10L);return 1;}).when(customerMapper).insert(any(Customer.class));
         doAnswer(x->{((Contact)x.getArgument(0)).setId(20L);return 1;}).when(contactMapper).insert(any(Contact.class));
         doAnswer(x->{((Opportunity)x.getArgument(0)).setId(30L);return 1;}).when(opportunityMapper).insert(any(Opportunity.class));

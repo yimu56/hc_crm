@@ -97,6 +97,9 @@ public class LeadServiceImpl implements LeadService {
         return Map.of("duplicate", !leads.isEmpty() || !customers.isEmpty() || !contacts.isEmpty() || !similarLeads.isEmpty(),
                 "leads", leads, "similarLeads", similarLeads, "customers", customers, "contacts", contacts);
     }
+    private int parseWinRate(String extra) {
+        try { return Integer.parseInt(extra); } catch (Exception e) { return 0; }
+    }
     private String normalize(String name) {
         if (name == null) return null;
         String n = name.replaceAll("[（(].*?[)）]", "").replaceAll("\\s+", "");
@@ -134,8 +137,13 @@ public class LeadServiceImpl implements LeadService {
                 .stream().collect(Collectors.toMap(LeadFieldMapping::getSourceField, LeadFieldMapping::getTargetField, (a, b) -> a));
         Customer customer = new Customer(); customer.setCompanyName(lead.getCompanyName()); customer.setOwnerId(ownerId == null ? lead.getOwnerId() : ownerId);
         Contact contact = new Contact(); contact.setName(isBlank(lead.getContactName()) ? "未命名联系人" : lead.getContactName()); contact.setPhone(lead.getPhone()); contact.setEmail(lead.getEmail());
+        SysConfig initialStage = configMapper.selectOne(Wrappers.<SysConfig>lambdaQuery().eq(SysConfig::getConfigType, "SALES_STAGE")
+                .eq(SysConfig::getStatus, 1).notIn(SysConfig::getConfigKey, "WON", "LOST")
+                .orderByAsc(SysConfig::getSortOrder).orderByAsc(SysConfig::getId).last("LIMIT 1"));
+        if (initialStage == null) throw new BizException("没有可用的初始销售阶段，请先启用非赢单/输单阶段");
+        int initialWinRate = parseWinRate(initialStage.getExtra());
         Opportunity opportunity = new Opportunity(); opportunity.setName((isBlank(lead.getProductInterest()) ? lead.getCompanyName() : lead.getProductInterest()) + "销售商机");
-        opportunity.setAmount(BigDecimal.ZERO); opportunity.setStageCode("DISCOVERY"); opportunity.setWinRate(10); opportunity.setForecastRate(10); opportunity.setOwnerId(customer.getOwnerId());
+        opportunity.setAmount(BigDecimal.ZERO); opportunity.setStageCode(initialStage.getConfigKey()); opportunity.setWinRate(initialWinRate); opportunity.setForecastRate(initialWinRate); opportunity.setOwnerId(customer.getOwnerId());
         mappings.forEach((source, target) -> applyMapping(lead, source, target, customer, contact, opportunity));
         customerMapper.insert(customer);
         contact.setCustomerId(customer.getId()); contactMapper.insert(contact);

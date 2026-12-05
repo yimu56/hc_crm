@@ -356,17 +356,33 @@ init_database() {
   db_exec "$DB_NAME" < "$SCRIPT_DIR/schema.sql"
   ok "schema.sql 导入完成"
 
-  if [[ -f "$SCRIPT_DIR/data.sql" ]]; then
-    db_exec "$DB_NAME" < "$SCRIPT_DIR/data.sql"
-    ok "data.sql 导入完成"
-  fi
-
-  # 3. migration（逐项幂等判断）
+  # base-data 必须先于 data.sql：旧库需先补新表/新列，种子数据才能安全导入。
   local mig base
   for mig in "$SCRIPT_DIR"/migration/*.sql; do
     [[ -f "$mig" ]] || continue
     base="$(basename "$mig")"
     case "$base" in
+      *p1_base_data*)
+        info "应用 $base（种子数据前置） ..."
+        db_exec "$DB_NAME" < "$mig" || die "$base 应用失败"
+        ok "$base 应用完成"
+        ;;
+    esac
+  done
+
+  if [[ -f "$SCRIPT_DIR/data.sql" ]]; then
+    db_exec "$DB_NAME" < "$SCRIPT_DIR/data.sql"
+    ok "data.sql 导入完成"
+  fi
+
+  # 3. migration（逐项幂等判断；base-data 已在 data.sql 前执行）
+  for mig in "$SCRIPT_DIR"/migration/*.sql; do
+    [[ -f "$mig" ]] || continue
+    base="$(basename "$mig")"
+    case "$base" in
+      *p1_base_data*)
+        ok "$base 已在种子数据前应用，跳过"
+        ;;
       *p1_lead_unique*)
         if db_exec -N -e "SHOW INDEX FROM ${DB_NAME}.crm_lead WHERE Key_name='uk_lead_active_company';" 2>/dev/null | grep -q uk_lead_active_company; then
           ok "$base 已应用，跳过"

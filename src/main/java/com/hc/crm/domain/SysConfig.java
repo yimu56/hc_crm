@@ -13,4 +13,7 @@ public class SysConfig extends BaseEntity {
     private String configValue;
     private String extra;
     private Integer sortOrder;
+    private Integer status = 1;
+    private Integer durationDays = 0;
+    private String nextCodes;
 }

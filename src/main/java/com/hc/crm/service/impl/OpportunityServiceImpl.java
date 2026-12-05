@@ -22,7 +22,7 @@ import java.util.*;
 public class OpportunityServiceImpl implements OpportunityService {
     private final OpportunityMapper opportunityMapper; private final CustomerMapper customerMapper; private final SysConfigMapper configMapper;
     private final FollowMapper followMapper; private final StageHistoryMapper historyMapper; private final OpportunityProductMapper productMapper;
-    private final CompetitorMapper competitorMapper; private final WebhookService webhookService;
+    private final CompetitorMapper competitorMapper; private final WebhookService webhookService; private final ProductMapper catalogProductMapper;
     @Override public IPage<Opportunity> page(long current, long size, String keyword, String stage, Long customerId) {
         LambdaQueryWrapper<Opportunity> query = Wrappers.<Opportunity>lambdaQuery().like(keyword != null && !keyword.isBlank(), Opportunity::getName, keyword)
                 .eq(stage != null && !stage.isBlank(), Opportunity::getStageCode, stage).eq(customerId != null, Opportunity::getCustomerId, customerId).orderByDesc(Opportunity::getCreatedAt);
@@ -47,6 +47,12 @@ public class OpportunityServiceImpl implements OpportunityService {
     @Override @Transactional public Opportunity changeStage(Long id, String stageCode, String remark) {
         Opportunity value = get(id); SysConfig stage = stage(stageCode); String old = value.getStageCode();
         if (old.equals(stageCode)) return value;
+        SysConfig oldStage = configMapper.selectOne(Wrappers.<SysConfig>lambdaQuery().eq(SysConfig::getConfigType, "SALES_STAGE")
+                .eq(SysConfig::getConfigKey, old).last("LIMIT 1"));
+        if (oldStage != null && oldStage.getNextCodes() != null && !oldStage.getNextCodes().isBlank()) {
+            Set<String> allowed = Arrays.stream(oldStage.getNextCodes().split(",")).map(String::trim).filter(s -> !s.isEmpty()).collect(java.util.stream.Collectors.toSet());
+            if (!allowed.contains(stageCode)) throw new BizException("当前阶段不允许流转到目标阶段");
+        }
         int base = probability(stage); value.setStageCode(stageCode); value.setWinRate(base);
         value.setForecastRate("WON".equals(stageCode) ? 100 : "LOST".equals(stageCode) ? 0 : calculateForecast(value, base, followDays(id)));
         if ("WON".equals(stageCode)) { value.setStatus("WON"); value.setWonAt(LocalDateTime.now()); }
@@ -63,14 +69,21 @@ public class OpportunityServiceImpl implements OpportunityService {
         if (value.getAmount() != null && value.getAmount().signum() > 0) score += 5;
         return Math.max(0, Math.min(95, score));
     }
-    @Override public OpportunityProduct addProduct(OpportunityProduct item) { get(item.getOpportunityId()); productMapper.insert(item); return item; }
+    @Override public OpportunityProduct addProduct(OpportunityProduct item) {
+        get(item.getOpportunityId());
+        if (item.getProductId() == null) throw new BizException("产品不能为空");
+        Product product = catalogProductMapper.selectById(item.getProductId());
+        if (product == null) throw new BizException("产品不存在");
+        if (!Integer.valueOf(1).equals(product.getStatus())) throw new BizException("产品已禁用，不能加入商机");
+        productMapper.insert(item); return item;
+    }
     @Override public List<OpportunityProduct> products(Long opportunityId) { get(opportunityId); return productMapper.selectList(Wrappers.<OpportunityProduct>lambdaQuery().eq(OpportunityProduct::getOpportunityId, opportunityId)); }
     @Override public void removeProduct(Long id) { OpportunityProduct item = productMapper.selectById(id); if (item != null) { get(item.getOpportunityId()); productMapper.deleteById(id); } }
     @Override public Competitor saveCompetitor(Competitor value) { get(value.getOpportunityId()); if (value.getId() == null) competitorMapper.insert(value); else competitorMapper.updateById(value); return value; }
     @Override public List<Competitor> competitors(Long opportunityId) { get(opportunityId); return competitorMapper.selectList(Wrappers.<Competitor>lambdaQuery().eq(Competitor::getOpportunityId, opportunityId)); }
     @Override public List<StageHistory> histories(Long opportunityId) { get(opportunityId); return historyMapper.selectList(Wrappers.<StageHistory>lambdaQuery().eq(StageHistory::getOpportunityId, opportunityId).orderByDesc(StageHistory::getCreatedAt)); }
     private long followDays(Long id) { Follow latest = followMapper.selectOne(Wrappers.<Follow>lambdaQuery().eq(Follow::getBizType,"OPPORTUNITY").eq(Follow::getBizId,id).orderByDesc(Follow::getFollowTime).last("LIMIT 1")); return latest == null ? Long.MAX_VALUE : ChronoUnit.DAYS.between(latest.getFollowTime(), LocalDateTime.now()); }
-    private SysConfig stage(String code) { SysConfig value = configMapper.selectOne(Wrappers.<SysConfig>lambdaQuery().eq(SysConfig::getConfigType,"SALES_STAGE").eq(SysConfig::getConfigKey,code).last("LIMIT 1")); if (value == null) throw new BizException("销售阶段未配置"); return value; }
+    private SysConfig stage(String code) { SysConfig value = configMapper.selectOne(Wrappers.<SysConfig>lambdaQuery().eq(SysConfig::getConfigType,"SALES_STAGE").eq(SysConfig::getConfigKey,code).eq(SysConfig::getStatus,1).last("LIMIT 1")); if (value == null) throw new BizException("销售阶段未配置或已禁用"); return value; }
     private int probability(SysConfig config) { try { return Integer.parseInt(config.getExtra()); } catch (Exception e) { return 0; } }
     private void history(Opportunity value, String from, String to, String remark) { StageHistory item = new StageHistory(); item.setOpportunityId(value.getId()); item.setFromStage(from); item.setToStage(to); item.setChangedBy(AuthContext.current() == null ? null : AuthContext.userId()); item.setRemark(remark); historyMapper.insert(item); }
     private Opportunity require(Long id) { Opportunity value = opportunityMapper.selectById(id); if (value == null) throw new BizException("商机不存在"); return value; }
